@@ -7,6 +7,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 
 jobs:
   auto-update:
@@ -20,23 +24,30 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
           persist-credentials: true
-      - name: Set up Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
-        with:
-          python-version: 3.12
       - name: Install prek
-        uses: j178/prek-action@53276d8b0d10f8b6672aa85b4588c6921d0370cc  # v2.0.1
+        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2  # v3.1.2
         with:
           install-only: true
       - name: Run prek autoupdate
-        run: prek update --freeze --cooldown-days 7
+        run: |
+          {
+            echo "Updated prek hooks:"
+            echo
+            prek update --freeze --cooldown-days 7 --color never | sed -E \
+              -e 's/`[0-9a-f]{40}` \(frozen: ([^)]+)\)/`\1`/g' \
+              -e 's#^(https?://[^ ]+)\.git$#\1#' \
+              -e 's#^(https://github\.com/[^ ]+)$#- \1 ([releases](\1/releases))#' \
+              -e 's/^(https?:.*)/- \1/' \
+              -e 's/^ +updating rev /  - /'
+          } | tee "${RUNNER_TEMP}/prek-pr-body.md"
       - name: Create Pull Request
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1  # v8.1.1
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03  # v8.1.4
         with:
-          body: |
-            Update versions of tools in prek configs to latest version
+          body-path: ${{ runner.temp }}/prek-pr-body.md
           branch: chore/prek-autoupdate
+          delete-branch: true
           commit-message: "chore(prek): auto-update hooks"
           labels: dependencies
+          sign-commits: true
           title: Auto-update prek hooks
           token: ${{ secrets.GITHUB_TOKEN }}
